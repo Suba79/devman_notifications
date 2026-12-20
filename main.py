@@ -1,9 +1,14 @@
+import logging
 import os
 import time
 
 import requests
 from dotenv import load_dotenv
 from telegram import Bot
+from telegram.error import BadRequest, NetworkError, RetryAfter
+
+
+RETRY_DELAY = 5
 
 
 def format_review_message(attempt):
@@ -17,6 +22,27 @@ def format_review_message(attempt):
         f"{result}\n\n"
         f"{attempt['lesson_url']}"
     )
+
+
+def send_notification(bot, chat_id, text):
+    while True:
+        try:
+            bot.send_message(
+                chat_id=chat_id,
+                text=text,
+                disable_web_page_preview=True,
+            )
+            return
+        except BadRequest:
+            # В python-telegram-bot 13 BadRequest наследуется от NetworkError.
+            raise
+        except RetryAfter as error:
+            time.sleep(error.retry_after)
+        except NetworkError:
+            logging.warning(
+                "Ошибка связи с Telegram. Повтор через %s с.", RETRY_DELAY
+            )
+            time.sleep(RETRY_DELAY)
 
 
 def main():
@@ -44,7 +70,16 @@ def main():
         except requests.exceptions.ReadTimeout:
             continue
         except requests.exceptions.ConnectionError:
-            time.sleep(5)
+            time.sleep(RETRY_DELAY)
+            continue
+
+        if response.status_code in (500, 502, 503, 504):
+            logging.warning(
+                "Devman вернул HTTP %s. Повтор через %s с.",
+                response.status_code,
+                RETRY_DELAY,
+            )
+            time.sleep(RETRY_DELAY)
             continue
 
         response.raise_for_status()
@@ -54,11 +89,7 @@ def main():
             params["timestamp"] = data["timestamp_to_request"]
         elif data["status"] == "found":
             for attempt in data["new_attempts"]:
-                bot.send_message(
-                    chat_id=chat_id,
-                    text=format_review_message(attempt),
-                    disable_web_page_preview=True,
-                )
+                send_notification(bot, chat_id, format_review_message(attempt))
             params["timestamp"] = data["last_attempt_timestamp"]
 
 
