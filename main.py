@@ -6,6 +6,19 @@ from dotenv import load_dotenv
 from telegram import Bot
 
 
+def format_review_message(attempt):
+    if attempt["is_negative"]:
+        result = "Работу нужно доработать. Посмотри замечания преподавателя."
+    else:
+        result = "Работа принята! Можно переходить к следующему уроку."
+
+    return (
+        f"Проверили работу «{attempt['lesson_title']}»\n\n"
+        f"{result}\n\n"
+        f"{attempt['lesson_url']}"
+    )
+
+
 def main():
     load_dotenv()
     devman_token = os.environ["DEVMAN_TOKEN"]
@@ -40,10 +53,11 @@ def main():
         if data["status"] == "timeout":
             params["timestamp"] = data["timestamp_to_request"]
         elif data["status"] == "found":
-            for _ in data["new_attempts"]:
+            for attempt in data["new_attempts"]:
                 bot.send_message(
                     chat_id=chat_id,
-                    text="Преподаватель проверил работу!",
+                    text=format_review_message(attempt),
+                    disable_web_page_preview=True,
                 )
             params["timestamp"] = data["last_attempt_timestamp"]
 
