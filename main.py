@@ -14,10 +14,16 @@ def main():
     headers = {
         "Authorization": f"Token {devman_token}",
     }
+    params = {}
 
     while True:
         try:
-            response = requests.get(url, headers=headers, timeout=(10, 120))
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=(10, 120),
+            )
         except requests.exceptions.ReadTimeout:
             continue
         except requests.exceptions.ConnectionError:
@@ -25,7 +31,14 @@ def main():
             continue
 
         response.raise_for_status()
-        pprint(response.json())
+        data = response.json()
+
+        if data["status"] == "timeout":
+            params["timestamp"] = data["timestamp_to_request"]
+        elif data["status"] == "found":
+            params["timestamp"] = data["last_attempt_timestamp"]
+
+        pprint(data)
 
 
 if __name__ == "__main__":
