@@ -14,10 +14,10 @@ def main():
         "Authorization": f"Token {devman_token}",
     }
 
-    response = requests.get(url, headers=headers, timeout=(10, 120))
-    response.raise_for_status()
-
-    pprint(response.json())
+    while True:
+        response = requests.get(url, headers=headers, timeout=(10, 120))
+        response.raise_for_status()
+        pprint(response.json())
 
 
 if __name__ == "__main__":
