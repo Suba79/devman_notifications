@@ -15,7 +15,11 @@ def main():
     }
 
     while True:
-        response = requests.get(url, headers=headers, timeout=(10, 120))
+        try:
+            response = requests.get(url, headers=headers, timeout=(10, 120))
+        except requests.exceptions.ReadTimeout:
+            continue
+
         response.raise_for_status()
         pprint(response.json())
 
