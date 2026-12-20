@@ -9,12 +9,12 @@ def main():
     load_dotenv()
     devman_token = os.environ["DEVMAN_TOKEN"]
 
-    url = "https://dvmn.org/api/user_reviews/"
+    url = "https://dvmn.org/api/long_polling/"
     headers = {
         "Authorization": f"Token {devman_token}",
     }
 
-    response = requests.get(url, headers=headers, timeout=10)
+    response = requests.get(url, headers=headers, timeout=(10, 120))
     response.raise_for_status()
 
     pprint(response.json())
