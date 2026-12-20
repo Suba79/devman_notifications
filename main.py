@@ -1,4 +1,5 @@
 import os
+import time
 from pprint import pprint
 
 import requests
@@ -18,6 +19,9 @@ def main():
         try:
             response = requests.get(url, headers=headers, timeout=(10, 120))
         except requests.exceptions.ReadTimeout:
+            continue
+        except requests.exceptions.ConnectionError:
+            time.sleep(5)
             continue
 
         response.raise_for_status()
