@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from http import HTTPStatus
 
 import requests
 from dotenv import load_dotenv
@@ -25,24 +26,11 @@ def format_review_message(attempt):
 
 
 def send_notification(bot, chat_id, text):
-    while True:
-        try:
-            bot.send_message(
-                chat_id=chat_id,
-                text=text,
-                disable_web_page_preview=True,
-            )
-            return
-        except BadRequest:
-            # В python-telegram-bot 13 BadRequest наследуется от NetworkError.
-            raise
-        except RetryAfter as error:
-            time.sleep(error.retry_after)
-        except NetworkError:
-            logging.warning(
-                "Ошибка связи с Telegram. Повтор через %s с.", RETRY_DELAY
-            )
-            time.sleep(RETRY_DELAY)
+    bot.send_message(
+        chat_id=chat_id,
+        text=text,
+        disable_web_page_preview=True,
+    )
 
 
 def main():
@@ -73,7 +61,11 @@ def main():
             time.sleep(RETRY_DELAY)
             continue
 
-        if response.status_code in (500, 502, 503, 504):
+        if not response.ok:
+            if response.status_code < HTTPStatus.INTERNAL_SERVER_ERROR:
+                response.raise_for_status()
+
+
             logging.warning(
                 "Devman вернул HTTP %s. Повтор через %s с.",
                 response.status_code,
@@ -82,15 +74,34 @@ def main():
             time.sleep(RETRY_DELAY)
             continue
 
-        response.raise_for_status()
-        data = response.json()
+        polling_response = response.json()
 
-        if data["status"] == "timeout":
-            params["timestamp"] = data["timestamp_to_request"]
-        elif data["status"] == "found":
-            for attempt in data["new_attempts"]:
-                send_notification(bot, chat_id, format_review_message(attempt))
-            params["timestamp"] = data["last_attempt_timestamp"]
+        if polling_response["status"] == "timeout":
+            params["timestamp"] = polling_response["timestamp_to_request"]
+            continue
+
+        if polling_response["status"] != "found":
+            continue
+
+        for attempt in polling_response["new_attempts"]:
+            message = format_review_message(attempt)
+            while True:
+                try:
+                    send_notification(bot, chat_id, message)
+                    break
+                except BadRequest:
+                    # BadRequest наследуется от NetworkError в версии 13.15.
+                    raise
+                except RetryAfter as error:
+                    time.sleep(error.retry_after)
+                except NetworkError:
+                    logging.warning(
+                        "Ошибка связи с Telegram. Повтор через %s с.",
+                        RETRY_DELAY,
+                    )
+                    time.sleep(RETRY_DELAY)
+
+        params["timestamp"] = polling_response["last_attempt_timestamp"]
 
 
 if __name__ == "__main__":
